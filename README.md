@@ -34,6 +34,9 @@ Docker: `docker build -t uidapi . && docker run -p 12000:12000 -e API_KEY=change
 | `POST /apps` | Connected/expired/removed apps for an account (`cookies`: `c_user` and `xs`) |
 | `POST /batch/profile` | Up to `BATCH_MAX_URLS` lookups (`urls`, `usernames`, `uids`), fetched in parallel |
 
+`profile_pic` and `cover_photo` come back as full-size CDN URLs: Facebook's `ctp=` thumbnail
+hint is dropped, so the same link serves the original upload (often 1000-3300 px wide).
+
 ```bash
 curl "http://localhost:12000/profile?username=zuck"
 curl "http://localhost:12000/profile?uid=4"
