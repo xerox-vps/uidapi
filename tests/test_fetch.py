@@ -439,3 +439,29 @@ class TestDeploymentSession:
         client.get("/profile?uid=4")
 
         assert fake.calls[0]["cookies"] is None
+
+
+THUMB_HTML = """
+<html><head>
+<meta property="og:title" content="Thumb Tester" />
+<meta property="og:url" content="https://www.facebook.com/thumb.tester/" />
+<meta property="og:image" content="https://scontent.example/pic.jpg?cstp=mx1364x1364&amp;ctp=s40x40" />
+</head><body>
+<script>{"cover_photo":{"photo":{"image":{"uri":"https://scontent.example/cover.jpg?cstp=mx3366x1246&ctp=s960x960"}}}}</script>
+</body></html>
+"""
+
+
+def test_max_resolution_drops_only_the_size_hint():
+    url = "https://scontent.example/x.jpg?stp=cp0&cstp=mx1364x1364&ctp=s40x40&_nc_cat=1"
+
+    assert fetch._max_resolution(url) == "https://scontent.example/x.jpg?stp=cp0&cstp=mx1364x1364&_nc_cat=1"
+    assert fetch._max_resolution("https://scontent.example/x.jpg") == "https://scontent.example/x.jpg"
+    assert fetch._max_resolution("Not found") == "Not found"
+
+
+def test_images_returned_at_full_resolution():
+    data = fetch.parse_profile(THUMB_HTML, "https://www.facebook.com/thumb.tester/")
+
+    assert data["profile_pic"] == "https://scontent.example/pic.jpg?cstp=mx1364x1364"
+    assert data["cover_photo"] == "https://scontent.example/cover.jpg?cstp=mx3366x1246"

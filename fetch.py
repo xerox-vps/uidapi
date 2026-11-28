@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import wraps
 from threading import Lock
-from urllib.parse import parse_qs, unquote, urlparse, urlunparse
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -221,6 +221,17 @@ def _window_uri(html, marker, limit=1200):
     return _unescape_uri(match.group(1)) if match else None
 
 
+def _max_resolution(url):
+    """Strip Facebook's ctp= size hint so the CDN serves the original image instead of a thumbnail."""
+    if not isinstance(url, str) or not url.startswith("http"):
+        return url
+    parts = urlparse(url)
+    if not parts.query:
+        return url
+    pairs = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "ctp"]
+    return urlunparse(parts._replace(query=urlencode(pairs)))
+
+
 def parse_profile(html, url):
     """Parse profile fields out of already-fetched HTML. Pure function, unit-testable."""
     soup = BeautifulSoup(html, "html.parser")
@@ -297,8 +308,8 @@ def parse_profile(html, url):
         "user_id": user_id,
         "profile_url": profile_url,
         "gender": gender,
-        "profile_pic": profile_pic,
-        "cover_photo": cover_photo,
+        "profile_pic": _max_resolution(profile_pic),
+        "cover_photo": _max_resolution(cover_photo),
         "follower_count": _follower_count(soup, html),
         "status": "success",
     }
