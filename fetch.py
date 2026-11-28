@@ -64,6 +64,7 @@ log = logging.getLogger("fbx")
 logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 app.config["JSON_SORT_KEYS"] = False
 
 
@@ -193,18 +194,53 @@ def is_login_wall(url):
     return path.split("/")[0] in LOGIN_PATHS
 
 
+def _decode_json_value(raw):
+    """Decode the \\uXXXX escapes Facebook uses for non-Latin names (Bengali included)."""
+    if not raw:
+        return ""
+    if "\\u" in raw:
+        try:
+            raw = json.loads(f'"{raw}"')
+        except ValueError:
+            pass
+    return unescape(raw).strip()
+
+
 def _meta(soup, prop):
     tag = soup.find("meta", property=prop)
     return tag["content"] if tag and tag.get("content") else None
 
 
+FOLLOWER_SUFFIXES = {"K": 1_000, "M": 1_000_000, "B": 1_000_000_000}
+
+
+def _expand_count(value, suffix=None):
+    """Turn "121M" / "1,234" into a digit string; None when it cannot be exact enough."""
+    value = (value or "").replace(",", "").strip()
+    if not value:
+        return None
+    multiplier = FOLLOWER_SUFFIXES.get((suffix or "").upper())
+    if multiplier:
+        try:
+            return str(int(round(float(value) * multiplier)))
+        except ValueError:
+            return None
+    if "." in value:
+        return None
+    return value if value.isdigit() else None
+
+
 def _follower_count(soup, html):
+    """Public pages carry the count in og:description; logged-in pages only in UI text."""
     desc = _meta(soup, "og:description") or ""
-    match = re.search(r"([\d,.]+)\s+(?:likes|followers)", desc, re.IGNORECASE)
+    match = re.search(r"([\d,.]+)\s*(K|M|B)?\s+(?:likes|followers)", desc, re.IGNORECASE)
     if match:
-        return match.group(1).replace(",", "").replace(".", "")
+        return _expand_count(match.group(1), match.group(2)) or "Not found"
+    match = re.search(r'"text":"([\d,.]+)\s*(K|M|B)?\s*followers"', html, re.IGNORECASE)
+    if match:
+        return _expand_count(match.group(1), match.group(2)) or "Not found"
     match = re.search(r"([\d,]+)\s+(?:likes|followers)", html, re.IGNORECASE)
-    return match.group(1).replace(",", "") if match else "Not found"
+    return (_expand_count(match.group(1)) if match else None) or "Not found"
 
 
 def _unescape_uri(value):
@@ -236,12 +272,19 @@ def parse_profile(html, url):
     """Parse profile fields out of already-fetched HTML. Pure function, unit-testable."""
     soup = BeautifulSoup(html, "html.parser")
 
-    name = _meta(soup, "og:title")
+    name = _decode_json_value(_meta(soup, "og:title"))
     if not name:
-        # Logged-in pages drop the og: meta tags and expose the profile entity as JSON.
-        match = re.search(r'"__isProfile":"User","name":"([^"]{1,120})"', html)
+        # Logged-in pages drop the og: meta tags; the owner sits in the header renderer.
+        match = re.search(
+            r'"XFBProfileEntityConvergenceHeaderRenderer","user":\{"__isProfile":"\w+",'
+            r'"name":"((?:\\u[0-9a-fA-F]{4}|[^"\\]){1,120})"',
+            html,
+        ) or re.search(
+            r'"__isProfile":"(?:User|Page|Profile)","name":"((?:\\u[0-9a-fA-F]{4}|[^"\\]){1,120})"',
+            html,
+        )
         if match:
-            name = unescape(match.group(1))
+            name = _decode_json_value(match.group(1))
     name = name or "Not found"
 
     user_id = "Not found"

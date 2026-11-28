@@ -465,3 +465,46 @@ def test_images_returned_at_full_resolution():
 
     assert data["profile_pic"] == "https://scontent.example/pic.jpg?cstp=mx1364x1364"
     assert data["cover_photo"] == "https://scontent.example/cover.jpg?cstp=mx3366x1246"
+
+
+BENGALI_PAGE_HTML = r"""
+<html><body><script>
+{"profile_header_renderer":{"__typename":"XFBProfileEntityConvergenceHeaderRenderer",
+"user":{"__isProfile":"User","name":"\u098f\u09b8 \u0986\u09b0 \u09b0\u09cb\u0995\u09a8",
+"profile_picture_for_sticky_bar":{"uri":"https:\/\/cdn.example.com\/b.jpg"}}}},
+{"text":"12.5M followers","uri":"https:\/\/www.facebook.com\/sr.rokon\/followers\/"}
+</script></body></html>
+"""
+
+
+def test_bengali_name_is_decoded_from_escaped_json():
+    data = fetch.parse_profile(BENGALI_PAGE_HTML, "https://www.facebook.com/sr.rokon")
+
+    assert data["name"] == "এস আর রোকন"
+    assert data["status"] == "success"
+
+
+def test_follower_count_from_logged_in_text():
+    data = fetch.parse_profile(BENGALI_PAGE_HTML, "https://www.facebook.com/sr.rokon")
+
+    assert data["follower_count"] == "12500000"
+
+
+def test_expand_count_handles_suffixes_and_rejects_noise():
+    assert fetch._expand_count("121", "M") == "121000000"
+    assert fetch._expand_count("6.4", "M") == "6400000"
+    assert fetch._expand_count("1,234") == "1234"
+    assert fetch._expand_count("abc") is None
+    assert fetch._expand_count("1.2") is None
+
+
+def test_bengali_names_leave_the_api_as_utf8(client, monkeypatch):
+    monkeypatch.setattr(
+        fetch.client, "fetch",
+        lambda url, cookies=None: ("https://www.facebook.com/sr.rokon", 200, BENGALI_PAGE_HTML),
+    )
+
+    body = client.get("/profile?username=sr.rokon").get_data(as_text=True)
+
+    assert "এস আর রোকন" in body
+    assert "\\u098f" not in body
