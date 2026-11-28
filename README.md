@@ -61,3 +61,29 @@ python -m pytest tests -q
   run the service on a residential network if you see that.
 - Only use session cookies for accounts you own. Scraping still has to respect
   Facebook's terms of service.
+
+## Deploy on Vercel
+
+The repo ships a serverless entrypoint at `api/index.py` plus `vercel.json` rewrites, so
+Vercel can host the API without extra configuration.
+
+```bash
+npm i -g vercel
+vercel link          # pick the project (Git integration: just import the repo)
+vercel --prod
+```
+
+Recommended environment variables in the Vercel project:
+
+| Name | Value | Why |
+| --- | --- | --- |
+| `API_KEY` | a long random string | the deployment is public; without it every data endpoint is open |
+| `REQUEST_TIMEOUT` | `8` | serverless functions have a short wall-clock limit |
+| `PROXY_URL` | optional | Facebook answers datacenter IPs (including Vercel's) with a generic HTTP 400 |
+
+Notes for serverless:
+
+- The in-memory rate limiter is per instance, so limits are approximate under scale.
+- `/batch/profile` with many targets may exceed the function timeout; keep batches small.
+- Anything that needs a logged-in session (`/apps`) still requires the caller to POST their
+  own cookies; do not bake cookies into environment variables of a shared deployment.
