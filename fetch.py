@@ -24,6 +24,8 @@ from flask import Flask, g, jsonify, request
 APP_VERSION = "3.0"
 PORT = int(os.getenv("PORT", "12000"))
 API_KEY = os.getenv("API_KEY", "").strip()
+# Session cookies configured on the deployment itself, used when a request brings none.
+DEFAULT_COOKIES = os.getenv("FB_COOKIES", "").strip()
 RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "60"))
 BATCH_MAX_URLS = int(os.getenv("BATCH_MAX_URLS", "20"))
 REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT", "20"))
@@ -452,8 +454,10 @@ def upstream_error(status, target):
 
 
 def optional_cookies(body):
-    """Allowed only in a POST body so session cookies never land in URLs or logs."""
+    """Body cookies win; otherwise fall back to the session configured on the deployment."""
     raw = str(body.get("cookies") or "").strip() if request.method == "POST" else ""
+    if not raw:
+        raw = DEFAULT_COOKIES
     if not raw:
         return None, None
     cookies = parse_cookies(raw)
@@ -513,6 +517,7 @@ def home():
             "name": "Facebook Information Extractor",
             "version": APP_VERSION,
             "auth": "X-API-Key header" if API_KEY else "disabled (set API_KEY to enable)",
+            "session": "deployment cookies" if DEFAULT_COOKIES else "per-request only",
             "rate_limit_per_min": RATE_LIMIT_PER_MIN,
             "endpoints": {
                 "GET /healthz": "Health probe",

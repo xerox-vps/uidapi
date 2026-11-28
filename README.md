@@ -17,6 +17,7 @@ PORT=12000 API_KEY=change-me python fetch.py
 | --- | --- | --- |
 | `PORT` | `12000` | Listen port |
 | `API_KEY` | empty (auth off) | When set, every data endpoint requires the `X-API-Key` header |
+| `FB_COOKIES` | empty | Session cookies (`c_user` + `xs`) used when a request brings none - keep the endpoint private when set |
 | `RATE_LIMIT_PER_MIN` | `60` | Per-IP request budget |
 | `BATCH_MAX_URLS` | `20` | Max targets per `/batch/profile` call |
 | `PROXY_URL` | empty | HTTP(S) proxy for outbound requests (useful when Facebook blocks the host IP) |

@@ -409,3 +409,33 @@ def test_parse_profile_public_markup_still_preferred():
     assert data["name"] == "Mark Zuckerberg"
     assert data["gender"] == "Male"
     assert data["profile_pic"] == "https://scontent.example/pic.jpg"
+
+
+class TestDeploymentSession:
+    def test_uses_deployment_cookies_when_request_has_none(self, client, monkeypatch):
+        fake = fake_fetch()
+        monkeypatch.setattr(fetch.client, "fetch", fake)
+        monkeypatch.setattr(fetch, "DEFAULT_COOKIES", "c_user=1000; xs=secret")
+
+        body = client.get("/profile?uid=4").get_json()
+
+        assert body["success"] is True
+        assert fake.calls[0]["cookies"]["c_user"] == "1000"
+
+    def test_body_cookies_override_deployment_session(self, client, monkeypatch):
+        fake = fake_fetch()
+        monkeypatch.setattr(fetch.client, "fetch", fake)
+        monkeypatch.setattr(fetch, "DEFAULT_COOKIES", "c_user=1000; xs=secret")
+
+        client.post("/profile", json={"uid": "4", "cookies": "c_user=2222; xs=abc"})
+
+        assert fake.calls[0]["cookies"]["c_user"] == "2222"
+
+    def test_without_configured_session_nothing_is_sent(self, client, monkeypatch):
+        fake = fake_fetch()
+        monkeypatch.setattr(fetch.client, "fetch", fake)
+        monkeypatch.setattr(fetch, "DEFAULT_COOKIES", "")
+
+        client.get("/profile?uid=4")
+
+        assert fake.calls[0]["cookies"] is None
