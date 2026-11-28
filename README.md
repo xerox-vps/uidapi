@@ -87,3 +87,18 @@ Notes for serverless:
 - `/batch/profile` with many targets may exceed the function timeout; keep batches small.
 - Anything that needs a logged-in session (`/apps`) still requires the caller to POST their
   own cookies; do not bake cookies into environment variables of a shared deployment.
+
+## Live
+
+Production: <https://uidapi-one.vercel.app> - built on Vercel from `main`, so every push
+to that branch deploys automatically.
+
+```bash
+curl "https://uidapi-one.vercel.app/healthz"
+curl "https://uidapi-one.vercel.app/profile?username=zuck"
+curl -X POST https://uidapi-one.vercel.app/batch/profile \
+  -H 'Content-Type: application/json' -d '{"uids":["4","5"]}'
+```
+
+`/` and `/healthz` stay public. Every data endpoint needs `-H "X-API-Key: <key>"` once
+`API_KEY` is set on the deployment.
