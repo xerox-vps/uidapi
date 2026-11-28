@@ -368,3 +368,44 @@ def test_proxy_url_is_applied_to_session(monkeypatch):
     assert fetch.FacebookClient(proxy_url=None).session.proxies.get("https")
     monkeypatch.setattr(fetch, "PROXY_URL", "")
     assert not fetch.FacebookClient().session.proxies
+
+
+LOGGED_IN_HTML = r"""
+<html><head><title>Facebook</title></head><body>
+<script>{"__bbox":{"complete":true,"result":{"data":{"user":{"profile_header_renderer":
+{"user":{"__isProfile":"User","name":"Test Person","profile_picture_for_sticky_bar":
+{"uri":"https:\/\/cdn.example.com\/pic.jpg"}},"__isEntity":"User","__typename":"User",
+"url":"https:\/\/www.facebook.com\/test.person","gender":"FEMALE","cover_photo":
+{"focus":{"x":0.5,"y":0.5},"photo":{"id":"1","image":{"uri":"https:\/\/cdn.example.com\/cover.jpg"}}}}}}}},
+"null":null}</script>
+<script>:{"__dr":"ProfileCometTimelineListViewRoot.react"},"props":{"viewerID":"9",
+"userVanity":"test.person","userID":"12345"}</script>
+</body></html>
+"""
+
+
+def test_parse_profile_logged_in_page_without_og_tags():
+    data = fetch.parse_profile(LOGGED_IN_HTML, "https://www.facebook.com/")
+
+    assert data["name"] == "Test Person"
+    assert data["username"] == "test.person"
+    assert data["user_id"] == "12345"
+    assert data["gender"] == "Female"
+    assert data["profile_pic"] == "https://cdn.example.com/pic.jpg"
+    assert data["cover_photo"] == "https://cdn.example.com/cover.jpg"
+    assert data["status"] == "success"
+
+
+def test_window_uri_reads_first_uri_after_marker():
+    html = '{"cover_photo":{"photo":{"image":{"uri":"https:\\/\\/cdn.example.com\\/c.jpg"}}}}'
+
+    assert fetch._window_uri(html, '"cover_photo"') == "https://cdn.example.com/c.jpg"
+    assert fetch._window_uri(html, '"absent"') is None
+
+
+def test_parse_profile_public_markup_still_preferred():
+    data = fetch.parse_profile(PROFILE_HTML, "https://www.facebook.com/zuck/")
+
+    assert data["name"] == "Mark Zuckerberg"
+    assert data["gender"] == "Male"
+    assert data["profile_pic"] == "https://scontent.example/pic.jpg"

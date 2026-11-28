@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote, urlparse, urlunparse
 
 import requests
 from bs4 import BeautifulSoup
+from html import unescape
 from flask import Flask, g, jsonify, request
 
 APP_VERSION = "3.0"
@@ -204,11 +205,31 @@ def _follower_count(soup, html):
     return match.group(1).replace(",", "") if match else "Not found"
 
 
+def _unescape_uri(value):
+    return value.replace("\\/", "/").replace("\\", "")
+
+
+def _window_uri(html, marker, limit=1200):
+    """First escaped image URI appearing shortly after `marker`."""
+    start = html.find(marker)
+    if start == -1:
+        return None
+    window = html[start:start + limit]
+    match = re.search(r'"uri":"(https:[^"]+)"', window) or re.search(r'"url":"(https:[^"]+)"', window)
+    return _unescape_uri(match.group(1)) if match else None
+
+
 def parse_profile(html, url):
     """Parse profile fields out of already-fetched HTML. Pure function, unit-testable."""
     soup = BeautifulSoup(html, "html.parser")
 
-    name = _meta(soup, "og:title") or "Not found"
+    name = _meta(soup, "og:title")
+    if not name:
+        # Logged-in pages drop the og: meta tags and expose the profile entity as JSON.
+        match = re.search(r'"__isProfile":"User","name":"([^"]{1,120})"', html)
+        if match:
+            name = unescape(match.group(1))
+    name = name or "Not found"
 
     user_id = "Not found"
     match = re.search(r"[?&]id=(\d+)", url)
@@ -235,6 +256,11 @@ def parse_profile(html, url):
         if candidate not in LOGIN_PATHS and candidate not in RESERVED_PATHS:
             username = match.group(1)
 
+    if username == "Not found":
+        match = re.search(r'"userVanity":"([^"/?#]+)"', html)
+        if match:
+            username = match.group(1)
+
     if username != "Not found":
         profile_url = f"https://www.facebook.com/{username}"
     elif user_id != "Not found":
@@ -243,7 +269,7 @@ def parse_profile(html, url):
         profile_url = "Not found"
 
     gender = "Not found"
-    match = re.search(r'"gender":"([^"]+)"', html, re.IGNORECASE)
+    match = re.search(r'"gender":"(MALE|FEMALE|male|female)"', html)
     if match:
         raw = match.group(1)
         gender = {"male": "Male", "female": "Female"}.get(raw.lower(), raw)
@@ -251,7 +277,17 @@ def parse_profile(html, url):
     cover_photo = "Not found"
     match = re.search(r'"cover_photo"[^}]*"uri":"([^"]+)"', html)
     if match:
-        cover_photo = match.group(1).replace("\\", "")
+        cover_photo = _unescape_uri(match.group(1))
+    else:
+        cover_photo = _window_uri(html, '"cover_photo"') or "Not found"
+
+    profile_pic = _meta(soup, "og:image") or "Not found"
+    if profile_pic == "Not found":
+        profile_pic = (
+            _window_uri(html, '"profile_picture_for_sticky_bar"')
+            or _window_uri(html, '"profilePicLarge"')
+            or "Not found"
+        )
 
     data = {
         "name": name,
@@ -259,7 +295,7 @@ def parse_profile(html, url):
         "user_id": user_id,
         "profile_url": profile_url,
         "gender": gender,
-        "profile_pic": _meta(soup, "og:image") or "Not found",
+        "profile_pic": profile_pic,
         "cover_photo": cover_photo,
         "follower_count": _follower_count(soup, html),
         "status": "success",
