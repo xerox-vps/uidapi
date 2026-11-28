@@ -11,6 +11,8 @@ pip install -r requirements.txt
 PORT=12000 API_KEY=change-me python fetch.py
 ```
 
+`uv sync` works too - `pyproject.toml` and `uv.lock` pin the same dependencies.
+
 | Env var | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `12000` | Listen port |

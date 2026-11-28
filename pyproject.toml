@@ -1,5 +1,13 @@
 [project]
-name = "app"
-version = "0.1.0"
-dependencies = [ "flask>=3.0", "requests>=2.31", "beautifulsoup4>=4.12" ]
-requires-python = "~=3.13.0"
+name = "uidapi"
+version = "3.0.0"
+description = "Facebook profile and connected-apps lookup API"
+requires-python = ">=3.13"
+dependencies = [
+    "flask>=3.0",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
