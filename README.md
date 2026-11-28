@@ -1,0 +1,63 @@
+# uidapi
+
+Small Flask API that resolves a Facebook profile reference (URL, username or numeric
+UID) into profile metadata, and lists the apps connected to an account whose session
+cookies you own.
+
+## Run
+
+```bash
+pip install -r requirements.txt
+PORT=12000 API_KEY=change-me python fetch.py
+```
+
+| Env var | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `12000` | Listen port |
+| `API_KEY` | empty (auth off) | When set, every data endpoint requires the `X-API-Key` header |
+| `RATE_LIMIT_PER_MIN` | `60` | Per-IP request budget |
+| `BATCH_MAX_URLS` | `20` | Max targets per `/batch/profile` call |
+| `PROXY_URL` | empty | HTTP(S) proxy for outbound requests (useful when Facebook blocks the host IP) |
+| `REQUEST_TIMEOUT` | `20` | Upstream timeout in seconds |
+
+Docker: `docker build -t uidapi . && docker run -p 12000:12000 -e API_KEY=change-me uidapi`
+
+## Endpoints
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /healthz` | Health probe |
+| `GET\|POST /profile` | Look up a profile by `url`, `username` or `uid`; POST body may also carry `cookies` |
+| `POST /apps` | Connected/expired/removed apps for an account (`cookies`: `c_user` and `xs`) |
+| `POST /batch/profile` | Up to `BATCH_MAX_URLS` lookups (`urls`, `usernames`, `uids`), fetched in parallel |
+
+```bash
+curl "http://localhost:12000/profile?username=zuck"
+curl "http://localhost:12000/profile?uid=4"
+curl -X POST http://localhost:12000/profile \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"zuck"}'
+curl -X POST http://localhost:12000/apps \
+  -H 'Content-Type: application/json' \
+  -d '{"cookies":"c_user=...; xs=...; datr=..."}'
+```
+
+A profile page without public metadata returns `"status": "partial"`. When Facebook
+answers with a login wall, the username is still recovered from the redirect.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
+## Notes
+
+- Cookies are accepted only in POST bodies, never in query strings, and are never logged.
+- `url` input is restricted to an allowlist of Facebook hosts, so the API cannot be used
+  as an open proxy/SSRF gadget.
+- Facebook answers datacenter IPs with a generic HTTP 400 error page; set `PROXY_URL` or
+  run the service on a residential network if you see that.
+- Only use session cookies for accounts you own. Scraping still has to respect
+  Facebook's terms of service.
